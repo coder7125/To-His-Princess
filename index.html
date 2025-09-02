@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>To his Princess ✦</title>
+<!-- <title>Divine Couple Puzzle – Krishna ✦ Rukmini</title> -->
+<style>
+  body {
+    margin: 0;
+    font-family: "Times New Roman", serif;
+    background: #f8f2e7;
+    color: #3e2c1c;
+    text-align: center;
+  }
+  h1 {
+    font-size: 1.5rem;
+    margin: 10px;
+    color: #6b4226;
+  }
+  h2 {
+    margin: 10px 0;
+    font-size: 1.2rem;
+    color: #804000;
+  }
+  .board-wrap {
+    margin: 10px auto 20px;
+    width: 90vw;
+    max-width: 400px;
+    aspect-ratio: 1/1;
+    border: 2px solid #c9a76a;
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+    background: #fff;
+  }
+  .board {
+    position: absolute;
+    inset: 0;
+  }
+  .tile {
+    position: absolute;
+    cursor: pointer;
+    border: 1px solid #d4b483;
+    background-repeat: no-repeat;
+    transition: all 0.3s ease;
+  }
+  .hud {
+    margin: 5px;
+    font-size: 0.9rem;
+    color: #5c4033;
+  }
+  .modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    align-items: center;
+    justify-content: center;
+  }
+  .modal.open {
+    display: flex;
+  }
+  .modal-card {
+    background: #fff8f0;
+    border: 2px solid #c9a76a;
+    padding: 15px;
+    border-radius: 10px;
+    max-width: 90%;
+    text-align: center;
+  }
+  canvas {
+    max-width: 100%;
+    border: 1px solid #c9a76a;
+    border-radius: 6px;
+  }
+  .btn {
+    display: inline-block;
+    background: #c9a76a;
+    color: white;
+    padding: 8px 12px;
+    margin: 10px 5px;
+    border-radius: 5px;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+  }
+  .btn:hover {
+    background: #b8956a;
+  }
+</style>
+</head>
+<body>
+<!-- <h1>Divine Couple Puzzle – Krishna ✦ Rukmini</h1> -->
+
+<h2>Puzzle 1</h2>
+<div class="board-wrap">
+  <div class="board" id="board1"></div>
+</div>
+<div class="hud">Moves: <span id="moves1">0</span> | Time: <span id="time1">00:00</span></div>
+<button class="btn" onclick="puzzle1.start()">New Game</button>
+
+<h2>Puzzle 2</h2>
+<div class="board-wrap">
+  <div class="board" id="board2"></div>
+</div>
+<div class="hud">Moves: <span id="moves2">0</span> | Time: <span id="time2">00:00</span></div>
+<button class="btn" onclick="puzzle2.start()">New Game</button>
+
+<div class="modal" id="winModal">
+  <div class="modal-card">
+    <h2>✨ Jai Shri Krishna! Completed ✨</h2>
+    <canvas id="resultCanvas"></canvas><br>
+    <a id="downloadBtn" class="btn" download="Divine-Couple-Painting.png">Download Image</a>
+    <button class="btn" id="closeModal">Close</button>
+  </div>
+</div>
+
+<script>
+function fmtTime(sec){
+  const m = Math.floor(sec/60).toString().padStart(2,'0');
+  const s = Math.floor(sec%60).toString().padStart(2,'0');
+  return `${m}:${s}`;
+}
+
+class PicturePuzzle{
+  constructor(boardId,movesId,timeId,imgPath,label){
+    this.board = document.getElementById(boardId);
+    this.movesEl = document.getElementById(movesId);
+    this.timeEl = document.getElementById(timeId);
+    this.img = new Image();
+    this.img.src = imgPath;
+    this.N = 3; // 3x3 grid
+    this.tiles=[]; 
+    this.order=[]; 
+    this.moves=0; 
+    this.startTime=0; 
+    this.timerId=null; 
+    this.label=label;
+    this.blankPos=null;
+    this.gameStarted = false;
+    this.img.onload=()=>this.start();
+  }
+  
+  containScale(sw,sh,dw,dh){
+    return Math.min(dw/sw,dh/sh);
+  }
+
+  start(){
+    this.clearBoard();
+    const N = this.N, total = N*N;
+
+    // Create ordered array for shuffling
+    const ids = [...Array(total-1).keys()]; // 0 to 7 for 3x3 (excluding blank)
+    
+    // Shuffle until we get a solvable puzzle
+    do {
+      for(let i=ids.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [ids[i],ids[j]]=[ids[j],ids[i]];
+      }
+    } while(!this.isSolvable(ids));
+
+    const s=this.board.clientWidth;
+    const tileSize=s/N;
+
+    this.startTime=Date.now();
+    if(this.timerId) clearInterval(this.timerId);
+    this.timerId=setInterval(()=>{
+      const sec=(Date.now()-this.startTime)/1000;
+      this.timeEl.textContent=fmtTime(sec);
+    },500);
+
+    this.tiles=[]; 
+    this.order=new Array(total).fill(null);
+
+    // Place shuffled tiles
+    ids.forEach((id,pos)=>{
+      const el=document.createElement('div');
+      el.className='tile';
+      el.style.width=tileSize+'px';
+      el.style.height=tileSize+'px';
+
+      const row=Math.floor(pos/N), col=pos%N;
+      el.style.left=(col*tileSize)+'px';
+      el.style.top=(row*tileSize)+'px';
+
+      const scale=this.containScale(this.img.width,this.img.height,s,s);
+      const dispW=this.img.width*scale, dispH=this.img.height*scale;
+      const offX=(s-dispW)/2, offY=(s-dispH)/2;
+      const srcRow=Math.floor(id/N), srcCol=id%N;
+      const bx=offX-srcCol*(dispW/N);
+      const by=offY-srcRow*(dispH/N);
+
+      el.style.backgroundImage=`url(${this.img.src})`;
+      el.style.backgroundSize=`${dispW}px ${dispH}px`;
+      el.style.backgroundPosition=`${bx}px ${by}px`;
+
+      el.dataset.pos=pos;
+      el.dataset.id=id;
+      el.addEventListener('click',()=>this.selectTile(el));
+
+      this.tiles.push(el);
+      this.order[pos]=id;
+      this.board.appendChild(el);
+    });
+
+    // Set blank position (last cell)
+    this.blankPos = total-1;
+    this.gameStarted = true;
+  }
+
+  // Check if puzzle is solvable
+  isSolvable(arrangement) {
+    let inversions = 0;
+    const N = this.N;
+    
+    // Count inversions
+    for(let i = 0; i < arrangement.length - 1; i++) {
+      for(let j = i + 1; j < arrangement.length; j++) {
+        if(arrangement[i] > arrangement[j]) {
+          inversions++;
+        }
+      }
+    }
+    
+    // For 3x3 grid, puzzle is solvable if number of inversions is even
+    return inversions % 2 === 0;
+  }
+
+  clearBoard(){
+    this.board.innerHTML='';
+    this.tiles=[];
+    this.order=[];
+    this.moves=0;
+    this.movesEl.textContent='0';
+    this.timeEl.textContent='00:00';
+    this.gameStarted = false;
+    if(this.timerId) clearInterval(this.timerId);
+  }
+
+  selectTile(el){
+    if(!this.gameStarted) return;
+    
+    const pos = +el.dataset.pos;
+    const N = this.N;
+
+    // check adjacency to blank
+    const blank = this.blankPos;
+    const isAdjacent = (
+      pos === blank - 1 && Math.floor(blank/N) === Math.floor(pos/N) || // left
+      pos === blank + 1 && Math.floor(blank/N) === Math.floor(pos/N) || // right
+      pos === blank - N || // up
+      pos === blank + N    // down
+    );
+
+    if(isAdjacent){
+      this.swapWithBlank(el,pos);
+    }
+  }
+
+  swapWithBlank(tile,pos){
+    const N=this.N, s=this.board.clientWidth, tileSize=s/N;
+
+    // move tile to blank position
+    tile.style.left = (this.blankPos % N * tileSize) + 'px';
+    tile.style.top  = (Math.floor(this.blankPos / N) * tileSize) + 'px';
+
+    // update tile's position data
+    tile.dataset.pos = this.blankPos;
+
+    // update order array
+    this.order[this.blankPos] = +tile.dataset.id;
+    this.order[pos] = null;
+
+    // update blank position
+    this.blankPos = pos;
+
+    this.moves++;
+    this.movesEl.textContent = this.moves;
+
+    // Check for win - tiles should be in correct order
+    this.checkWin();
+  }
+
+  checkWin(){
+    // Check if all tiles are in their correct positions
+    const total = this.N * this.N; // 9 for 3x3
+    let isWin = true;
+    
+    // Check positions 0-7 have tiles 0-7 respectively
+    for(let i = 0; i < total - 1; i++) {
+      if(this.order[i] !== i) {
+        isWin = false;
+        break;
+      }
+    }
+    
+    // Check that position 8 (last position) is blank (null)
+    if(isWin && this.order[total - 1] !== null) {
+      isWin = false;
+    }
+    
+    // Also verify blank position tracker
+    if(isWin && this.blankPos !== total - 1) {
+      isWin = false;
+    }
+    
+    if(isWin) {
+      console.log('Puzzle completed!', this.label, 'Order:', this.order);
+      this.fillBlankTile();
+      setTimeout(() => this.showWin(), 1000); // Show win modal after 1 second
+    }
+  }
+
+  fillBlankTile(){
+    const N = this.N;
+    const total = N * N;
+    const s = this.board.clientWidth;
+    const tileSize = s / N;
+    
+    // Create the final tile (tile 8 for 3x3)
+    const finalTileId = total - 1; // 8 for 3x3
+    const el = document.createElement('div');
+    el.className = 'tile';
+    el.style.width = tileSize + 'px';
+    el.style.height = tileSize + 'px';
+    
+    // Position it at the blank position (should be last position)
+    const row = Math.floor(this.blankPos / N);
+    const col = this.blankPos % N;
+    el.style.left = (col * tileSize) + 'px';
+    el.style.top = (row * tileSize) + 'px';
+    
+    // Set up the background image for the final piece
+    const scale = this.containScale(this.img.width, this.img.height, s, s);
+    const dispW = this.img.width * scale;
+    const dispH = this.img.height * scale;
+    const offX = (s - dispW) / 2;
+    const offY = (s - dispH) / 2;
+    const srcRow = Math.floor(finalTileId / N);
+    const srcCol = finalTileId % N;
+    const bx = offX - srcCol * (dispW / N);
+    const by = offY - srcRow * (dispH / N);
+    
+    el.style.backgroundImage = `url(${this.img.src})`;
+    el.style.backgroundSize = `${dispW}px ${dispH}px`;
+    el.style.backgroundPosition = `${bx}px ${by}px`;
+    
+    // Add animation effect
+    el.style.opacity = '0';
+    el.style.transform = 'scale(0.8)';
+    el.style.transition = 'all 0.8s ease-in-out';
+    
+    this.board.appendChild(el);
+    
+    // Animate in
+    setTimeout(() => {
+      el.style.opacity = '1';
+      el.style.transform = 'scale(1)';
+    }, 100);
+    
+    // Update order and blank position
+    this.order[this.blankPos] = finalTileId;
+    this.blankPos = null; // No more blank
+    this.gameStarted = false;
+  }
+
+  showWin(){
+    this.gameStarted = false;
+    if(this.timerId) clearInterval(this.timerId);
+    
+    const canvas=document.getElementById('resultCanvas');
+    const ctx=canvas.getContext('2d');
+    const s=400;
+    canvas.width=s;
+    canvas.height=s;
+    
+    // Draw complete image
+    const scale=this.coverScale(this.img.width,this.img.height,s,s);
+    const dispW=this.img.width*scale,dispH=this.img.height*scale;
+    const offX=(s-dispW)/2,offY=(s-dispH)/2;
+    ctx.drawImage(this.img,offX,offY,dispW,dispH);
+    
+    // Add text overlay
+    ctx.fillStyle='rgba(255,255,255,0.9)';
+    ctx.fillRect(0,s-60,s,60);
+    ctx.fillStyle='#c9a76a';
+    ctx.font='24px "Times New Roman", serif';
+    ctx.textAlign='center';
+    ctx.fillText('Krishna ❤ Rukmini',s/2,s-30);
+    ctx.font='16px "Times New Roman", serif';
+    ctx.fillText(`Completed in ${this.moves} moves!`,s/2,s-10);
+    
+    const dataURL=canvas.toDataURL('image/png');
+    document.getElementById('downloadBtn').href=dataURL;
+    document.getElementById('winModal').classList.add('open');
+  }
+}
+
+// Create a simple gradient pattern as placeholder
+function createPlaceholderImage(canvas, colors, text) {
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+  gradient.addColorStop(0, colors[0]);
+  gradient.addColorStop(0.5, colors[1]);
+  gradient.addColorStop(1, colors[0]);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  
+  // Add decorative mandala-like pattern
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = 2;
+  const centerX = canvas.width / 2;
+  const centerY = canvas.height / 2;
+  
+  // Draw concentric circles
+  for(let i = 1; i <= 6; i++) {
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, i * 30, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  
+  // Draw radiating lines
+  for(let i = 0; i < 12; i++) {
+    const angle = (i * Math.PI * 2) / 12;
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY);
+    ctx.lineTo(centerX + Math.cos(angle) * 180, centerY + Math.sin(angle) * 180);
+    ctx.stroke();
+  }
+  
+  // Add text with background
+  ctx.fillStyle = 'rgba(0,0,0,0.7)';
+  ctx.fillRect(centerX - 100, centerY - 30, 200, 60);
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.font = 'bold 36px "Times New Roman", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, centerX, centerY);
+  
+  return canvas.toDataURL();
+}
+
+// Create placeholder images
+const canvas1 = document.createElement('canvas');
+canvas1.width = canvas1.height = 400;
+const canvas2 = document.createElement('canvas');  
+canvas2.width = canvas2.height = 400;
+
+const img1URL = createPlaceholderImage(canvas1, ['#ff6b6b', '#4ecdc4'], 'Krishna');
+const img2URL = createPlaceholderImage(canvas2, ['#a8e6cf', '#ffd93d'], 'Rukmini');
+
+// Initialize puzzles with placeholder images
+let puzzle1, puzzle2;
+
+// Wait a moment for DOM to be ready
+setTimeout(() => {
+  puzzle1 = new PicturePuzzle('board1','moves1','time1', "05.jpg", 'Puzzle 1');
+  puzzle2 = new PicturePuzzle('board2','moves2','time2', "07.jpg", 'Puzzle 2');
+}, 100);
+
+document.getElementById('closeModal').addEventListener('click',()=>{
+  document.getElementById('winModal').classList.remove('open');
+});
+</script>
+</body>
+</html>
